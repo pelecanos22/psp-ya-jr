@@ -17,6 +17,10 @@ jobs:
       - name: Baixar o repositorio
         uses: actions/checkout@v4
 
+      - name: Instalar ferramenta ZIP
+        run: |
+          apk add --no-cache zip
+
       - name: Conferir ferramentas e bibliotecas PSP
         run: |
           echo "PSPDEV=$PSPDEV"
