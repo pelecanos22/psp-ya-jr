@@ -1,1 +1,79 @@
+name: Build EBOOT PSP
 
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: pspdev/pspdev:latest
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+
+      - name: Conferir ferramentas e bibliotecas PSP
+        run: |
+          echo "PSPDEV=$PSPDEV"
+          psp-gcc --version
+          psp-config --pspsdk-path
+          test -f "$PSPDEV/psp/include/intraFont.h"
+
+      - name: Compilar EBOOT.PBP
+        env:
+          BUILD_ID: ${{ github.sha }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          make clean || true
+          make BUILD_ID="$SHORT_SHA" GH_REPO="$GH_REPO"
+          test -s EBOOT.PBP
+          printf '%s\n' "$SHORT_SHA" > version.txt
+          head -c 4 EBOOT.PBP | od -An -tx1 | grep -q '00 50 42 50'
+
+      - name: Montar pacote para o Memory Stick
+        run: |
+          mkdir -p dist/PSP/GAME/YAJR
+          cp EBOOT.PBP ICON0.PNG dist/PSP/GAME/YAJR/
+          cp version.txt dist/PSP/GAME/YAJR/version.txt
+          cat > dist/LEIA-ME.txt <<'EOF'
+          Instalacao no PSP 3000/3001 com CFW:
+          1. Copie a pasta PSP deste pacote para a raiz do Memory Stick.
+          2. O destino deve ficar em ms0:/PSP/GAME/YAJR/EBOOT.PBP.
+          3. No PSP, abra Jogo > Memory Stick > YA JR Speed Garotos 2.
+          O arquivo save.dat sera criado pelo jogo na pasta YAJR.
+          EOF
+          cd dist && zip -r ../YAJR-PSP.zip PSP LEIA-ME.txt
+
+      - name: Publicar artefatos para baixar
+        uses: actions/upload-artifact@v4
+        with:
+          name: YAJR-PSP-${{ github.sha }}
+          path: |
+            EBOOT.PBP
+            YAJR-PSP.zip
+            version.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publicar ou atualizar Release psp-latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: psp-latest
+          name: YA JR Speed Garotos 2 - PSP
+          body: |
+            Build automatica do commit ${{ github.sha }}.
+            Baixe YAJR-PSP.zip e copie a pasta PSP para a raiz do Memory Stick.
+          files: |
+            EBOOT.PBP
+            YAJR-PSP.zip
+            version.txt
+          overwrite_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
